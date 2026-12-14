@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import ThemeToggle from "../components/ThemeToggle";
 
 const SUPABASE_URL = "https://efahamylmoueniflnvzl.supabase.co";
@@ -24,6 +24,13 @@ type CommercialUser = {
   active: boolean;
   last_login_at: string | null;
   created_at: string;
+};
+
+type LoginAlert = {
+  id: string;
+  username: string;
+  displayName: string;
+  at: string;
 };
 
 type LeadActivity = {
@@ -87,6 +94,11 @@ export default function AdminPage() {
   const [leadActivity, setLeadActivity] = useState<LeadActivity[]>([]);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState("");
+  const [loginAlert, setLoginAlert] = useState<LoginAlert | null>(null);
+  const [browserAlertPermission, setBrowserAlertPermission] = useState<
+    "default" | "granted" | "denied" | "unsupported"
+  >("default");
+  const lastLoginSeenRef = useRef(new Map<string, string>());
 
   const [unitName, setUnitName] = useState("");
   const [unitCity, setUnitCity] = useState("");
@@ -104,6 +116,15 @@ export default function AdminPage() {
       });
     }
   }, [temporaryCredential]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !("Notification" in window)) {
+      setBrowserAlertPermission("unsupported");
+      return;
+    }
+
+    setBrowserAlertPermission(Notification.permission);
+  }, []);
   const [role, setRole] = useState<"admin" | "commercial" | "coordinator" | "user">("user");
   const [unitId, setUnitId] = useState("");
 
@@ -239,6 +260,16 @@ export default function AdminPage() {
       setUnits(unitRows);
       setUsers(userRows);
       setLeadActivity(leadRows);
+
+      if (lastLoginSeenRef.current.size === 0) {
+        const baseline = new Map<string, string>();
+        for (const user of userRows) {
+          if (user.last_login_at) {
+            baseline.set(user.id, user.last_login_at);
+          }
+        }
+        lastLoginSeenRef.current = baseline;
+      }
       setAdminAccess("verified");
       setAdminAccessMessage("");
       setNotice("");
@@ -254,6 +285,114 @@ export default function AdminPage() {
   useEffect(() => {
     void loadData();
   }, []);
+
+  function notifyLogin(user: CommercialUser) {
+    const alert = {
+      id: user.id,
+      username: user.username,
+      displayName: user.display_name,
+      at: user.last_login_at || new Date().toISOString()
+    };
+
+    setLoginAlert(alert);
+
+    if (
+      typeof window !== "undefined" &&
+      "Notification" in window &&
+      Notification.permission === "granted"
+    ) {
+      new Notification("Novo login no Leads Comercial", {
+        body: `${user.display_name} (@${user.username}) entrou no sistema às ${new Date(
+          alert.at
+        ).toLocaleTimeString("pt-BR", {
+          hour: "2-digit",
+          minute: "2-digit"
+        })}.`
+      });
+    }
+  }
+
+  async function enableBrowserLoginAlerts() {
+    if (typeof window === "undefined" || !("Notification" in window)) {
+      setBrowserAlertPermission("unsupported");
+      setNotice("Este navegador não oferece notificações do sistema.");
+      return;
+    }
+
+    const permission = await Notification.requestPermission();
+    setBrowserAlertPermission(permission);
+
+    if (permission === "granted") {
+      setNotice("Alertas de login ativados neste navegador.");
+    } else {
+      setNotice("O navegador não autorizou os alertas de login.");
+    }
+  }
+
+  useEffect(() => {
+    if (adminAccess !== "verified") return;
+
+    let cancelled = false;
+    let polling = false;
+
+    async function watchLogins() {
+      if (polling) return;
+      polling = true;
+
+      try {
+        const response = await supabaseRequest(
+          "/rest/v1/commercial_users?select=id,username,display_name,role,unit_id,active,last_login_at,created_at&deleted_at=is.null&active=eq.true&order=created_at.asc"
+        );
+        const rows = (await response.json()) as CommercialUser[];
+
+        if (cancelled) return;
+
+        let newest: CommercialUser | null = null;
+
+        for (const user of rows) {
+          const current = user.last_login_at;
+          const previous = lastLoginSeenRef.current.get(user.id);
+
+          if (
+            current &&
+            previous &&
+            new Date(current).getTime() > new Date(previous).getTime()
+          ) {
+            if (
+              !newest ||
+              new Date(current).getTime() >
+                new Date(newest.last_login_at || 0).getTime()
+            ) {
+              newest = user;
+            }
+          }
+
+          if (current) {
+            lastLoginSeenRef.current.set(user.id, current);
+          }
+        }
+
+        setUsers(rows);
+
+        if (newest) {
+          notifyLogin(newest);
+        }
+      } catch {
+        // O monitoramento é silencioso para não interromper o painel ADM.
+      } finally {
+        polling = false;
+      }
+    }
+
+    const timer = window.setInterval(() => {
+      void watchLogins();
+    }, 4000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [adminAccess]);
 
   async function createUnit(event: FormEvent) {
     event.preventDefault();
@@ -478,6 +617,26 @@ export default function AdminPage() {
           >
             {loading ? "Atualizando..." : "Atualizar dados"}
           </button>
+          <button
+            className={
+              browserAlertPermission === "granted"
+                ? "ghost-btn login-alerts-enabled"
+                : "ghost-btn"
+            }
+            type="button"
+            onClick={() => void enableBrowserLoginAlerts()}
+            disabled={
+              browserAlertPermission === "granted" ||
+              browserAlertPermission === "unsupported"
+            }
+            title="Receber aviso do navegador quando um usuário entrar"
+          >
+            {browserAlertPermission === "granted"
+              ? "Alertas de login ativos"
+              : browserAlertPermission === "unsupported"
+                ? "Alertas indisponíveis"
+                : "Ativar alertas de login"}
+          </button>
           <a className="ghost-btn admin-link" href="/dashboard">
             Voltar aos leads
           </a>
@@ -485,6 +644,30 @@ export default function AdminPage() {
       </header>
 
       {notice && <div className="notice">{notice}</div>}
+
+      {loginAlert && (
+        <aside className="login-attempt-toast" role="status" aria-live="polite">
+          <div className="login-attempt-icon" aria-hidden="true">↗</div>
+          <div>
+            <span>NOVO LOGIN</span>
+            <strong>{loginAlert.displayName}</strong>
+            <p>
+              @{loginAlert.username} entrou no sistema às{" "}
+              {new Date(loginAlert.at).toLocaleTimeString("pt-BR", {
+                hour: "2-digit",
+                minute: "2-digit"
+              })}.
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-label="Fechar notificação"
+            onClick={() => setLoginAlert(null)}
+          >
+            ×
+          </button>
+        </aside>
+      )}
 
       {adminAccess !== "verified" && (
         <section className="admin-access-warning" role="alert">
