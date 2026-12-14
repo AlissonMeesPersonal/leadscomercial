@@ -4779,3 +4779,92 @@ html[data-theme="light"] .coordinator-filters input { color-scheme: light; }
 }
 @media (max-width: 850px) { .recovery-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .recovery-filters { grid-template-columns: 1fr; } }
+
+
+/* Notificações de login no painel administrativo */
+.login-attempt-toast {
+  position: fixed;
+  top: 22px;
+  right: 22px;
+  z-index: 1200;
+  width: min(390px, calc(100vw - 32px));
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) 30px;
+  gap: 12px;
+  align-items: start;
+  padding: 16px;
+  border: 1px solid rgba(255, 106, 0, .38);
+  border-radius: 16px;
+  background: #111316;
+  color: #f7f7f7;
+  box-shadow: 0 20px 55px rgba(0,0,0,.36), 0 0 24px rgba(255,106,0,.08);
+}
+
+.login-attempt-icon {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: rgba(255,106,0,.14);
+  color: #ff7a16;
+  font-size: 22px;
+  font-weight: 900;
+}
+
+.login-attempt-toast > div:nth-child(2) {
+  display: grid;
+  gap: 3px;
+}
+
+.login-attempt-toast span {
+  color: #ff7a16;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: .12em;
+}
+
+.login-attempt-toast strong {
+  font-size: 15px;
+}
+
+.login-attempt-toast p {
+  margin: 0;
+  color: #aeb2ba;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.login-attempt-toast > button {
+  border: 0;
+  background: transparent;
+  color: #8e939b;
+  cursor: pointer;
+  font-size: 22px;
+  line-height: 1;
+}
+
+.login-alerts-enabled {
+  border-color: rgba(50, 201, 125, .35) !important;
+  color: #58d895 !important;
+}
+
+html[data-theme="light"] .login-attempt-toast {
+  background: #ffffff;
+  color: #181a1f;
+  border-color: rgba(255, 106, 0, .32);
+  box-shadow: 0 18px 50px rgba(16,20,28,.16);
+}
+
+html[data-theme="light"] .login-attempt-toast p {
+  color: #69717d;
+}
+
+@media (max-width: 720px) {
+  .login-attempt-toast {
+    top: 12px;
+    right: 12px;
+    left: 12px;
+    width: auto;
+  }
+}
