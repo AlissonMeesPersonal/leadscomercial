@@ -80,7 +80,7 @@ async function registerCommercialLogin(accessToken: string) {
     );
   } catch (error) {
     console.error(
-      "[Leads Comercial] Não foi possível registrar o último acesso do Setor Comercial:",
+      "[Leads Comercial] Não foi possível registrar o último acesso:",
       error
     );
   }
@@ -208,6 +208,7 @@ export async function POST(request: Request) {
   }
 
   const session = sessionFromDbUser(dbUser);
+  await registerCommercialLogin(dbUser.access_token);
   try {
     session.needsPasswordChange = await needsPasswordSetup(dbUser.user_id);
   } catch {
